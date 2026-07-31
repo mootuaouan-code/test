@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Runner 3D - เกมการศึกษาวิทยาศาสตร์ 3 มิติ</title>
+    <!-- Google Fonts for Thai & English -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --primary: #00f0ff;
+            --primary-glow: rgba(0, 240, 255, 0.5);
+            --secondary: #7000ff;
+            --accent-green: #00ff88;
+            --accent-red: #ff3366;
+            --bg-dark: #0a0e1a;
+            --panel-bg: rgba(10, 20, 50, 0.85);
+            --panel-border: rgba(100, 220, 255, 0.4);
+            --font-family: 'Prompt', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+            touch-action: manipulation;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            font-family: var(--font-family);
+            color: #ffffff;
+        }
+
+        #gameCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            display: block;
+        }
+
+        #gameHud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: none;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* Glassmorphism HUD Panels */
+        .hud-card {
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--panel-border);
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 15px var(--primary-glow);
+            pointer-events: auto;
+        }
+
+        /* Top HUD Bar */
+        .top-hud-container {
+            position: fixed;
+            top: max(12px, env(safe-area-inset-top));
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 0 20px;
+            z-index: 100;
+        }
+
+        /* Player Stats Top Left */
+        .player-info {
+            padding: 10px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 140px;
+        }
+
+        .player-name-display {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 150px;
+        }
+
+        .score-display {
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
+            text-shadow: 0 0 8px var(--primary-glow);
+        }
+
+        /* Main Center Question Box */
+        .question-panel {
+            position: fixed;
+            top: max(16px, env(safe-area-inset-top));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            width: fit-content;
+            min-width: 240px;
+            max-width: 80vw;
+            padding: 10px 24px;
+            text-align: center;
+            border-radius: 18px;
+            background: rgba(10, 20, 50, 0.88);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 2px solid rgba(100, 220, 255, 0.8);
+            box-shadow: 0 0 20px rgba(80, 200, 255, 0.35);
+            pointer-events: none;
+        }
+
+        .question-text {
+            margin: 0;
+            font-size: clamp(18px, 3vw, 28px);
+            font-weight: 700;
+            line-height: 1.2;
+            color: #ffffff;
+            white-space: nowrap;
+            text-shadow:
+                0 2px 4px rgba(0, 0, 0, 0.9),
+                0 0 10px rgba(80, 200, 255, 0.7);
+        }
+
+        /* Right Stats & Audio Button */
+        .right-hud {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .question-counter {
+            padding: 10px 16px;
+            font-size: 16px;
+            font-weight: 800;
+            color: #ffffff;
+            text-align: center;
+        }
+
+        .sound-button {
+            position: fixed;
+            top: max(16px, env(safe-area-inset-top));
+            right: max(16px, env(safe-area-inset-right));
+            z-index: 1100;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            cursor: pointer;
+            background: var(--panel-bg);
+            border: 2px solid var(--primary);
+            color: #fff;
+            font-size: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 15px var(--primary-glow);
+            transition: transform 0.2s, background 0.2s;
+            pointer-events: auto;
+        }
+
+        .sound-button:active {
+            transform: scale(0.92);
+        }
+
+        .progress-container {
+            position: fixed;
+            top: calc(max(16px, env(safe-area-inset-top)) + 75px);
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(80vw, 500px);
+            height: 8px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            z-index: 999;
+        }
+
+        .progress-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--accent-green));
+            box-shadow: 0 0 10px var(--accent-green);
+            transition: width 0.4s ease-out;
+        }
+
+        .touch-controls {
+            position: fixed;
+            bottom: max(20px, env(safe-area-inset-bottom));
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 24px;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .touch-btn {
+            width: 72px;
+            height: 72px;
+            min-width: 48px;
+            min-height: 48px;
+            border-radius: 50%;
+            background: rgba(10, 25, 60, 0.75);
+            border: 2px solid var(--primary);
+            color: #ffffff;
+            font-size: 28px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 20px var(--primary-glow);
+            pointer-events: auto;
+            backdrop-filter: blur(8px);
+            touch-action: manipulation;
+            transition: background 0.1s, transform 0.1s;
+        }
+
+        .touch-btn:active {
+            background: var(--primary);
+            color: #000;
+            transform: scale(0.92);
+        }
+
+        .overlay-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(5, 10, 25, 0.88);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .menu-card {
+            background: var(--panel-bg);
+            border: 2px solid var(--primary);
+            box-shadow: 0 0 35px var(--primary-glow);
+            border-radius: 24px;
+            padding: 32px 28px;
+            width: min(100%, 480px);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        .game-title {
+            font-size: clamp(32px, 8vw, 48px);
+            font-weight: 900;
+            letter-spacing: 2px;
+            background: linear-gradient(135deg, #00f0ff, #7000ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+            margin-bottom: 4px;
+        }
+
+        .game-desc {
+            font-size: 15px;
+            color: #d0e0ff;
+            line-height: 1.5;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+            text-align: left;
+        }
+
+        .input-label {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--primary);
+        }
+
+        .styled-input {
+            width: 100%;
+            padding: 14px 18px;
+            border-radius: 12px;
+            border: 2px solid var(--panel-border);
+            background: rgba(0, 0, 0, 0.4);
+            color: #ffffff;
+            font-family: var(--font-family);
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .styled-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 12px var(--primary-glow);
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #00c6ff, #0072ff);
+            color: #ffffff;
+            font-family: var(--font-family);
+            font-size: 18px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(0, 114, 255, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 114, 255, 0.6);
+        }
+
+        .btn-primary:active {
+            transform: translateY(1px);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--panel-border);
+            color: #fff;
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-family: var(--font-family);
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Leaderboard table */
+        .leaderboard-box {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 12px;
+            padding: 12px;
+            max-height: 180px;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .leaderboard-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--accent-green);
+            margin-bottom: 8px;
+            text-align: left;
+        }
+
+        .lb-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            padding: 6px 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .lb-item:last-child {
+            border-bottom: none;
+        }
+
+        .lb-rank {
+            font-weight: 800;
+            width: 28px;
+            color: var(--primary);
+        }
+
+        .lb-top1 { color: #ffd700; }
+        .lb-top2 { color: #c0c0c0; }
+        .lb-top3 { color: #cd7f32; }
+
+        /* Game feedback effects */
+        .feedback-flash {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1500;
+            opacity: 0;
+            transition: opacity 0.3s ease-out;
+        }
+
+        .flash-correct {
+            background: radial-gradient(circle, rgba(0, 255, 136, 0.35) 0%, rgba(0,0,0,0) 70%);
+        }
+
+        .flash-wrong {
+            background: radial-gradient(circle, rgba(255, 51, 102, 0.45) 0%, rgba(0,0,0,0) 70%);
+        }
+
+        .screen-shake {
+            animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* Responsive Breakpoints */
+        @media (max-width: 600px) {
+            .question-panel {
+                top: max(12px, env(safe-area-inset-top));
+                max-width: calc(100vw - 100px);
+                min-width: 0;
+                padding: 8px 14px;
+            }
+
+            .question-text {
+                font-size: clamp(15px, 4.5vw, 22px);
+            }
+
+            .sound-button {
+                top: max(12px, env(safe-area-inset-top));
+                right: max(10px, env(safe-area-inset-right));
+                width: 44px;
+                height: 44px;
+                font-size: 18px;
+            }
+
+            .top-hud-container {
+                padding: 0 10px;
+            }
+
+            .player-info {
+                padding: 8px 12px;
+                min-width: 110px;
+            }
+
+            .player-name-display { font-size: 12px; }
+            .score-display { font-size: 18px; }
+
+            .progress-container {
+                top: calc(max(12px, env(safe-area-inset-top)) + 65px);
+                width: 85vw;
+            }
+        }
+    </style>
+</head>
+<body>
+    
+    <!-- 3D Canvas Context -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Feedback Flash Layer -->
+    <div id="feedbackFlash" class="feedback-flash"></div>
+
+    <!-- Mute Toggle Button -->
+    <button id="soundButton" class="sound-button" aria-label="เปิดหรือปิดเสียง" title="เปิด/ปิดเสียง">🔊</button>
+
+    <!-- Main Game HUD Overlay -->
+    <div id="gameHud">
+        <div class="top-hud-container">
+            <div id="playerInfo" class="hud-card player-info">
+                <div id="playerName" class="player-name-display">ผู้เล่น</div>
+                <div id="scoreDisplay" class="score-display">คะแนน: 0</div>
+            </div>
+
+            <div id="questionPanel" class="question-panel">
+                <div id="questionText" class="question-text">คำถามวิทยาศาสตร์</div>
+            </div>
+
+            <div class="right-hud">
+                <div id="questionCounter" class="hud-card question-counter">ข้อ 1/10</div>
+            </div>
+        </div>
+
+        <div id="progressContainer" class="progress-container">
+            <div id="progressBar" class="progress-bar"></div>
+        </div>
+
+        <div id="touchControls" class="touch-controls">
+            <button id="btnLeft" class="touch-btn" aria-label="ย้ายไปทางซ้าย">◀</button>
+            <button id="btnRight" class="touch-btn" aria-label="ย้ายไปทางขวา">▶</button>
+        </div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="startScreen" class="overlay-screen">
+        <div class="menu-card">
+            <h1 class="game-title">Runner 3D</h1>
+            <p class="game-desc">วิ่งเปลี่ยนเลน ชนกล่องคำตอบวิทยาศาสตร์ให้ถูกต้องเพื่อทำคะแนนสูงสุด!</p>
+            
+            <div class="input-group">
+                <label for="playerInput" class="input-label">ชื่อผู้เล่น:</label>
+                <input type="text" id="playerInput" class="styled-input" placeholder="กรอกชื่อของคุณ..." maxlength="15" autocomplete="off">
+            </div>
+
+            <button id="startBtn" class="btn-primary">เริ่มเล่นเกม 🚀</button>
+
+            <div class="leaderboard-box">
+                <div class="leaderboard-title">🏆 10 อันดับสูงสุด (Leaderboard)</div>
+                <div id="leaderboardList"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Screen Overlay -->
+    <div id="gameOverScreen" class="overlay-screen" style="display: none;">
+        <div class="menu-card">
+            <h1 class="game-title">สรุปผลการแข่งขัน</h1>
+            
+            <div style="font-size: 20px; font-weight: 800; color: var(--primary);" id="goPlayerName">ผู้เล่น</div>
+            <div style="font-size: 36px; font-weight: 900; color: #fff;" id="goScore">0 คะแนน</div>
+            
+            <div style="display: flex; justify-content: space-around; background: rgba(0,0,0,0.3); padding: 12px; border-radius: 12px;">
+                <div>ตอบถูก: <span id="goCorrect" style="color: var(--accent-green); font-weight: bold;">0</span></div>
+                <div>ตอบผิด: <span id="goWrong" style="color: var(--accent-red); font-weight: bold;">0</span></div>
+            </div>
+
+            <div id="goEncouragement" style="font-size: 15px; color: #ffd700; font-weight: 600;"></div>
+            <div id="goRankInfo" style="font-size: 14px; color: #b0c0e0;"></div>
+
+            <div style="display: flex; gap: 10px;">
+                <button id="restartBtn" class="btn-primary" style="flex: 1;">เล่นอีกครั้ง 🔄</button>
+                <button id="mainMenuBtn" class="btn-secondary">หน้าแรก 🏠</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GAME_CONFIG = {
+            totalQuestions: 10,
+            correctScore: 1,
+            wrongScore: -1,
+            lanePositions: [-3, 0, 3],
+            answerSpeed: 14,
+            playerSpeed: 12,
+            leaderboardKey: "mathRunner3DLeaderboard",
+            storedScoreLimit: 50,
+            spawnDistance: -65
+        };
+
+        // Science Question Database (10 science concepts tailored for elementary/general science)
+        const SCIENCE_QUESTIONS = [
+            {
+                q: "พืชสังเคราะห์ด้วยแสงที่อวัยวะใด?",
+                options: ["ใบ", "ราก", "ลำต้น"],
+                answerIndex: 0
+            },
+            {
+                q: "แก๊สใดที่พืชใช้ในการสังเคราะห์ด้วยแสง?",
+                options: ["ไนโตรเจน", "คาร์บอนไดออกไซด์", "ออกซิเจน"],
+                answerIndex: 1
+            },
+            {
+                q: "ผลผลิตหลักจากการสังเคราะห์ด้วยแสงคืออะไร?",
+                options: ["คาร์บอน", "น้ำมัน", "น้ำตาลกูลโคส"],
+                answerIndex: 2
+            },
+            {
+                q: "สารสีเขียวในใบพืชเรียกว่าอะไร?",
+                options: ["คลอโรฟิลล์", "แคลเซียม", "แคโรทีน"],
+                answerIndex: 0
+            },
+            {
+                q: "พืชต้องการสิ่งใดเพื่อการสังเคราะห์ด้วยแสง?",
+                options: ["น้ำแข็ง", "แสงแดด", "เกลือ"],
+                answerIndex: 1
+            },
+            {
+                q: "แก๊สที่พืชปล่อยออกมาหลังสังเคราะห์ด้วยแสงคือ?",
+                options: ["มีเทน", "ไฮโดรเจน", "ออกซิเจน"],
+                answerIndex: 2
+            },
+            {
+                q: "อวัยวะใดของพืชทำหน้าที่ดูดน้ำและแร่ธาตุ?",
+                options: ["ราก", "ดอก", "ผล"],
+                answerIndex: 0
+            },
+            {
+                q: "ดาวเคราะห์ดวงใดใกล้ดวงอาทิตย์มากที่สุด?",
+                options: ["ดาวศุกร์", "ดาวพุธ", "ดาวอังคาร"],
+                answerIndex: 1
+            },
+            {
+                q: "สถานะของน้ำแข็งคือสถานะใด?",
+                options: ["แก๊ส", "ของเหลว", "ของแข็ง"],
+                answerIndex: 2
+            },
+            {
+                q: "พลังงานแสงอาทิตย์จัดเป็นพลังงานประเภทใด?",
+                options: ["หมุนเวียน", "ฟอสซิล", "สิ้นเปลือง"],
+                answerIndex: 0
+            }
+        ];
+
+        // Sound Engine using Web Audio API
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.isMuted = localStorage.getItem("mathRunnerMute") === "true";
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) this.ctx = new AudioContext();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playTone(freq, type, duration, startVol = 0.2, endVol = 0.001) {
+                if (this.isMuted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    gain.gain.setValueAtTime(startVol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(endVol, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) { console.error(e); }
+            }
+
+            playClick() {
+                this.playTone(600, 'sine', 0.08, 0.15);
+            }
+
+            playCorrect() {
+                if (this.isMuted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.50].forEach((f, idx) => {
+                    setTimeout(() => this.playTone(f, 'triangle', 0.2, 0.25), idx * 80);
+                });
+            }
+
+            playWrong() {
+                if (this.isMuted || !this.ctx) return;
+                this.playTone(180, 'sawtooth', 0.25, 0.3);
+                setTimeout(() => this.playTone(130, 'sawtooth', 0.35, 0.3), 150);
+            }
+
+            playGameOver() {
+                if (this.isMuted || !this.ctx) return;
+                [400, 350, 300, 250].forEach((f, idx) => {
+                    setTimeout(() => this.playTone(f, 'sine', 0.3, 0.2), idx * 120);
+                });
+            }
+
+            toggleMute() {
+                this.isMuted = !this.isMuted;
+                localStorage.setItem("mathRunnerMute", this.isMuted);
+                return this.isMuted;
+            }
+        }
+
+        const sounds = new SoundEngine();
+
+        let gameState = "START_SCREEN"; // START_SCREEN, PLAYING, QUESTION_RESULT, GAME_OVER
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let correctCount = 0;
+        let wrongCount = 0;
+        let playerName = "";
+        let currentLane = 1; // 0: Left (-3), 1: Center (0), 2: Right (3)
+        let targetX = 0;
+        let usedQuestionIndices = [];
+
+        // Three.js world variables
+        let scene, camera, renderer, clock;
+        let playerCube, playerGlow;
+        let answerCubes = [];
+        let road, roadGrid, sideBuildings = [];
+        let particles = [];
+        let isColliding = false;
+
+        function init3D() {
+            const canvas = document.getElementById("gameCanvas");
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0e1a);
+            scene.fog = new THREE.FogExp2(0x0a0e1a, 0.022);
+
+            // Camera Setup
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(0, 3.5, 7);
+            camera.lookAt(0, 1, -10);
+
+            clock = new THREE.Clock();
+
+            // Lighting Setup
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0x00f0ff, 0.9);
+            dirLight.position.set(10, 20, 10);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            scene.add(dirLight);
+
+            const pointLight = new THREE.PointLight(0x7000ff, 1, 30);
+            pointLight.position.set(0, 5, -10);
+            scene.add(pointLight);
+
+            // Create Road and Environment
+            createEnvironment();
+
+            // Create Player Cube
+            createPlayer();
+
+            // Window resize handler
+            window.addEventListener('resize', onWindowResize, false);
+        }
+
+        function createEnvironment() {
+            // Main Road
+            const roadGeo = new THREE.PlaneGeometry(10, 200);
+            const roadMat = new THREE.MeshStandardMaterial({ 
+                color: 0x121829, 
+                roughness: 0.4, 
+                metalness: 0.2 
+            });
+            road = new THREE.Mesh(roadGeo, roadMat);
+            road.rotation.x = -Math.PI / 2;
+            road.position.z = -80;
+            road.receiveShadow = true;
+            scene.add(road);
+
+            // Dashed Lane Lines
+            const gridGeo = new THREE.BufferGeometry();
+            const positions = [];
+            for (let z = 10; z > -180; z -= 4) {
+                // Left lane divider
+                positions.push(-1.5, 0.02, z, -1.5, 0.02, z - 2);
+                // Right lane divider
+                positions.push(1.5, 0.02, z, 1.5, 0.02, z - 2);
+            }
+            gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            const gridMat = new THREE.LineBasicMaterial({ color: 0x00f0ff, linewidth: 2 });
+            roadGrid = new THREE.LineSegments(gridGeo, gridMat);
+            scene.add(roadGrid);
+
+            // Neon Road Borders
+            const borderGeo = new THREE.BoxGeometry(0.2, 0.2, 200);
+            const borderMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+            const leftBorder = new THREE.Mesh(borderGeo, borderMat);
+            leftBorder.position.set(-4.6, 0.1, -80);
+            const rightBorder = new THREE.Mesh(borderGeo, borderMat);
+            rightBorder.position.set(4.6, 0.1, -80);
+            scene.add(leftBorder);
+            scene.add(rightBorder);
+
+            // Side Procedural Low-Poly Buildings
+            const buildingMat = new THREE.MeshStandardMaterial({
+                color: 0x1a2238,
+                roughness: 0.8,
+                wireframe: false
+            });
+
+            for (let i = 0; i < 30; i++) {
+                const height = 10 + Math.random() * 25;
+                const width = 4 + Math.random() * 4;
+                const bGeo = new THREE.BoxGeometry(width, height, width);
+                
+                // Left Building
+                const bLeft = new THREE.Mesh(bGeo, buildingMat);
+                bLeft.position.set(-10 - Math.random() * 6, height / 2, -i * 12);
+                scene.add(bLeft);
+                sideBuildings.push(bLeft);
+
+                // Right Building
+                const bRight = new THREE.Mesh(bGeo, buildingMat);
+                bRight.position.set(10 + Math.random() * 6, height / 2, -i * 12);
+                scene.add(bRight);
+                sideBuildings.push(bRight);
+            }
+        }
+
+        function createPlayer() {
+            const geometry = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+            const material = new THREE.MeshStandardMaterial({
+                color: 0x00d8ff,
+                emissive: 0x0044aa,
+                roughness: 0.2,
+                metalness: 0.8
+            });
+
+            playerCube = new THREE.Mesh(geometry, material);
+            playerCube.position.set(0, 0.6, 0);
+            playerCube.castShadow = true;
+            scene.add(playerCube);
+
+            // Outer wireframe glow
+            const wireGeo = new THREE.BoxGeometry(1.28, 1.28, 1.28);
+            const wireMat = new THREE.MeshBasicMaterial({
+                color: 0x00ffff,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.6
+            });
+            playerGlow = new THREE.Mesh(wireGeo, wireMat);
+            playerCube.add(playerGlow);
+        }
+
+        function createAnswerTexture(text, bgColor = "#0a2550") {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // Background
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Inner accent area
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+            ctx.fillRect(20, 20, 472, 472);
+
+            // Glowing border
+            ctx.strokeStyle = '#00f0ff';
+            ctx.lineWidth = 20;
+            ctx.strokeRect(15, 15, 482, 482);
+
+            // Dynamic font sizing - much larger for 3D visibility
+            let fontSize = 90;
+            if (text.length > 12) fontSize = 62;
+            else if (text.length > 8) fontSize = 74;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `900 ${fontSize}px "Prompt", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // Text Wrapping for short thai phrases
+            const words = text.split(' ');
+            if (text.length > 8 && words.length > 1) {
+                const line1 = words[0];
+                const line2 = words.slice(1).join(' ');
+                ctx.fillText(line1, 256, 190);
+                ctx.fillText(line2, 256, 310);
+            } else {
+                ctx.fillText(text, 256, 256);
+            }
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function spawnQuestionCubes(qData) {
+            // Remove previous answer cubes
+            clearAnswerCubes();
+
+            const colors = ["#0c3b66", "#0c4e46", "#4e0c3b"];
+            const currentLanePositions = GAME_CONFIG.lanePositions;
+
+            qData.options.forEach((optText, index) => {
+                const texture = createAnswerTexture(optText, colors[index % colors.length]);
+                const materials = Array(6).fill(null).map(() => new THREE.MeshStandardMaterial({
+                    map: texture,
+                    roughness: 0.3,
+                    metalness: 0.2
+                }));
+
+                const geo = new THREE.BoxGeometry(1.8, 1.8, 1.8);
+                const cube = new THREE.Mesh(geo, materials);
+                cube.position.set(currentLanePositions[index], 0.9, GAME_CONFIG.spawnDistance);
+                cube.castShadow = true;
+                cube.userData = { optionIndex: index, isCorrect: index === qData.answerIndex };
+                
+                scene.add(cube);
+                answerCubes.push(cube);
+            });
+
+            isColliding = false;
+        }
+
+        function clearAnswerCubes() {
+            answerCubes.forEach(cube => {
+                scene.remove(cube);
+                if (cube.geometry) cube.geometry.dispose();
+                if (Array.isArray(cube.material)) {
+                    cube.material.forEach(m => {
+                        if (m.map) m.map.dispose();
+                        m.dispose();
+                    });
+                }
+            });
+            answerCubes = [];
+        }
+
+        function createParticles(x, y, z, colorHex) {
+            const particleCount = 25;
+            const pGeo = new THREE.BufferGeometry();
+            const pPos = [];
+            const pVel = [];
+
+            for (let i = 0; i < particleCount; i++) {
+                pPos.push(x, y, z);
+                pVel.push(
+                    (Math.random() - 0.5) * 6,
+                    Math.random() * 6 + 2,
+                    (Math.random() - 0.5) * 6
+                );
+            }
+
+            pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+            const pMat = new THREE.PointsMaterial({
+                color: colorHex,
+                size: 0.3,
+                transparent: true,
+                opacity: 1
+            });
+
+            const pSystem = new THREE.Points(pGeo, pMat);
+            pSystem.userData = { velocities: pVel, life: 1.0 };
+            scene.add(pSystem);
+            particles.push(pSystem);
+        }
+
+        function updateParticles(delta) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                const pos = p.geometry.attributes.position.array;
+                const vels = p.userData.velocities;
+                
+                p.userData.life -= delta * 1.5;
+                p.material.opacity = Math.max(0, p.userData.life);
+
+                for (let j = 0; j < pos.length / 3; j++) {
+                    pos[j * 3] += vels[j * 3] * delta;
+                    pos[j * 3 + 1] += vels[j * 3 + 1] * delta;
+                    pos[j * 3 + 2] += vels[j * 3 + 2] * delta;
+                    vels[j * 3 + 1] -= 9.8 * delta; // Gravity
+                }
+
+                p.geometry.attributes.position.needsUpdate = true;
+
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    p.geometry.dispose();
+                    p.material.dispose();
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function changeLane(direction) {
+            if (gameState !== "PLAYING") return;
+
+            if (direction === "left" && currentLane > 0) {
+                currentLane--;
+                sounds.playClick();
+            } else if (direction === "right" && currentLane < 2) {
+                currentLane++;
+                sounds.playClick();
+            }
+
+            targetX = GAME_CONFIG.lanePositions[currentLane];
+        }
+
+        function setupControls() {
+            // Keyboard controls
+            window.addEventListener('keydown', (e) => {
+                if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+                    changeLane("left");
+                } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+                    changeLane("right");
+                }
+            });
+
+            // Touch UI Buttons
+            document.getElementById("btnLeft").addEventListener("click", () => changeLane("left"));
+            document.getElementById("btnRight").addEventListener("click", () => changeLane("right"));
+
+            // Touch Swipe Gestures
+            let touchStartX = 0;
+            let touchStartY = 0;
+
+            window.addEventListener('touchstart', (e) => {
+                touchStartX = e.changedTouches[0].screenX;
+                touchStartY = e.changedTouches[0].screenY;
+            }, { passive: true });
+
+            window.addEventListener('touchend', (e) => {
+                const touchEndX = e.changedTouches[0].screenX;
+                const touchEndY = e.changedTouches[0].screenY;
+                const diffX = touchEndX - touchStartX;
+                const diffY = touchEndY - touchStartY;
+
+                if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 30) {
+                    if (diffX < 0) changeLane("right");
+                    else changeLane("left");
+                }
+            }, { passive: true });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = Math.min(clock.getDelta(), 0.1);
+
+            if (gameState === "PLAYING" || gameState === "QUESTION_RESULT") {
+                // Smooth player lane transition
+                playerCube.position.x += (targetX - playerCube.position.x) * GAME_CONFIG.playerSpeed * delta;
+                
+                // Subtle player running bobbing animation
+                playerCube.position.y = 0.6 + Math.abs(Math.sin(clock.getElapsedTime() * 10)) * 0.15;
+                playerCube.rotation.z = (playerCube.position.x - targetX) * 0.1;
+                playerCube.rotation.x = Math.sin(clock.getElapsedTime() * 12) * 0.05;
+
+                // Move environment / road lines backward
+                roadGrid.position.z += GAME_CONFIG.answerSpeed * delta;
+                if (roadGrid.position.z > 4) roadGrid.position.z = 0;
+
+                // Move side buildings
+                sideBuildings.forEach(b => {
+                    b.position.z += GAME_CONFIG.answerSpeed * delta;
+                    if (b.position.z > 10) b.position.z = -180;
+                });
+
+                // Move Answer Cubes toward player
+                answerCubes.forEach(cube => {
+                    cube.position.z += GAME_CONFIG.answerSpeed * delta;
+                    cube.rotation.y += delta * 0.5;
+
+                    // Collision Detection with Box3
+                    if (!isColliding && gameState === "PLAYING" && cube.position.z > -1.5 && cube.position.z < 1.5) {
+                        const playerBox = new THREE.Box3().setFromObject(playerCube);
+                        const cubeBox = new THREE.Box3().setFromObject(cube);
+
+                        if (playerBox.intersectsBox(cubeBox)) {
+                            handleCollision(cube.userData.isCorrect, cube.position);
+                        }
+                    }
+                });
+
+                // Reset cubes if missed
+                if (answerCubes.length > 0 && answerCubes[0].position.z > 8) {
+                    if (!isColliding && gameState === "PLAYING") {
+                        handleCollision(false, playerCube.position);
+                    }
+                }
+
+                // Update particle engine
+                updateParticles(delta);
+            } else if (gameState === "START_SCREEN") {
+                // Rotate player cube gently on start screen
+                if (playerCube) {
+                    playerCube.rotation.y += delta * 0.8;
+                    playerCube.rotation.x = Math.sin(clock.getElapsedTime() * 2) * 0.2;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function handleCollision(isCorrect, hitPos) {
+            isColliding = true;
+            gameState = "QUESTION_RESULT";
+
+            const flashEl = document.getElementById("feedbackFlash");
+
+            if (isCorrect) {
+                score = Math.max(0, score + GAME_CONFIG.correctScore);
+                correctCount++;
+                sounds.playCorrect();
+                createParticles(hitPos.x, hitPos.y, hitPos.z, 0x00ff88);
+
+                flashEl.className = "feedback-flash flash-correct";
+                flashEl.style.opacity = "1";
+            } else {
+                score = Math.max(0, score + GAME_CONFIG.wrongScore);
+                wrongCount++;
+                sounds.playWrong();
+                document.body.classList.add("screen-shake");
+                setTimeout(() => document.body.classList.remove("screen-shake"), 300);
+
+                flashEl.className = "feedback-flash flash-wrong";
+                flashEl.style.opacity = "1";
+            }
+
+            setTimeout(() => flashEl.style.opacity = "0", 300);
+
+            // Update UI HUD
+            updateHUD();
+
+            // Delay before next question
+            setTimeout(() => {
+                currentQuestionIndex++;
+                if (currentQuestionIndex < GAME_CONFIG.totalQuestions) {
+                    nextQuestion();
+                } else {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function getNextQuestion() {
+            let availableIndices = SCIENCE_QUESTIONS.map((_, i) => i).filter(i => !usedQuestionIndices.includes(i));
+            if (availableIndices.length === 0) {
+                usedQuestionIndices = [];
+                availableIndices = SCIENCE_QUESTIONS.map((_, i) => i);
+            }
+            const randomIndex = availableIndices[Math.floor(Math.random() * availableIndices.length)];
+            usedQuestionIndices.push(randomIndex);
+            return SCIENCE_QUESTIONS[randomIndex];
+        }
+
+        function nextQuestion() {
+            gameState = "PLAYING";
+            const qData = getNextQuestion();
+
+            // Set HUD Question Text
+            document.getElementById("questionText").innerText = qData.q;
+            document.getElementById("questionCounter").innerText = `ข้อ ${currentQuestionIndex + 1}/${GAME_CONFIG.totalQuestions}`;
+
+            // Spawn 3D Cubes
+            spawnQuestionCubes(qData);
+
+            // Update Progress bar
+            const progress = ((currentQuestionIndex) / GAME_CONFIG.totalQuestions) * 100;
+            document.getElementById("progressBar").style.width = `${progress}%`;
+        }
+
+        function updateHUD() {
+            document.getElementById("scoreDisplay").innerText = `คะแนน: ${score}`;
+        }
+
+        function getLeaderboard() {
+            try {
+                const data = localStorage.getItem(GAME_CONFIG.leaderboardKey);
+                return data ? JSON.parse(data) : [];
+            } catch (e) {
+                console.error("Leaderboard parse error", e);
+                return [];
+            }
+        }
+
+        function saveScoreToLeaderboard(entry) {
+            let list = getLeaderboard();
+            list.push(entry);
+
+            // Sort: High score > High correct > Earliest date
+            list.sort((a, b) => {
+                if (b.score !== a.score) return b.score - a.score;
+                if (b.correct !== a.correct) return b.correct - a.correct;
+                return new Date(a.playedAt) - new Date(b.playedAt);
+            });
+
+            if (list.length > GAME_CONFIG.storedScoreLimit) {
+                list = list.slice(0, GAME_CONFIG.storedScoreLimit);
+            }
+
+            try {
+                localStorage.setItem(GAME_CONFIG.leaderboardKey, JSON.stringify(list));
+            } catch (e) {
+                console.error("Save leaderboard error", e);
+            }
+        }
+
+        function renderLeaderboard() {
+            const list = getLeaderboard().slice(0, 10);
+            const container = document.getElementById("leaderboardList");
+
+            if (list.length === 0) {
+                container.innerHTML = `<div style="text-align: center; font-size: 13px; color: #888; padding: 10px;">ยังไม่มีผู้เล่นในตารางอันดับ</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map((item, idx) => {
+                let rankClass = "";
+                if (idx === 0) rankClass = "lb-top1";
+                else if (idx === 1) rankClass = "lb-top2";
+                else if (idx === 2) rankClass = "lb-top3";
+
+                return `
+                    <div class="lb-item">
+                        <div>
+                            <span class="lb-rank ${rankClass}">#${idx + 1}</span>
+                            <span>${escapeHTML(item.name)}</span>
+                        </div>
+                        <div style="font-weight: bold; color: var(--primary);">
+                            ${item.score} คะแนน <span style="font-size: 11px; color: #aaa;">(ถูก ${item.correct})</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
+        }
+
+        function startGame() {
+            const input = document.getElementById("playerInput");
+            const nameVal = input.value.trim();
+
+            if (!nameVal) {
+                input.focus();
+                input.style.borderColor = "var(--accent-red)";
+                return;
+            }
+
+            sounds.init();
+            sounds.playClick();
+
+            playerName = nameVal;
+            document.getElementById("playerName").innerText = playerName;
+
+            // Reset Game Stats
+            score = 0;
+            correctCount = 0;
+            wrongCount = 0;
+            currentQuestionIndex = 0;
+            currentLane = 1;
+            targetX = GAME_CONFIG.lanePositions[currentLane];
+            playerCube.position.x = targetX;
+            usedQuestionIndices = [];
+
+            updateHUD();
+
+            // Hide Screens, Show HUD
+            document.getElementById("startScreen").style.display = "none";
+            document.getElementById("gameOverScreen").style.display = "none";
+            document.getElementById("gameHud").style.display = "flex";
+
+            nextQuestion();
+        }
+
+        function endGame() {
+            gameState = "GAME_OVER";
+            sounds.playGameOver();
+
+            clearAnswerCubes();
+
+            // Progress to 100%
+            document.getElementById("progressBar").style.width = "100%";
+
+            // Save to Leaderboard
+            const entry = {
+                name: playerName,
+                score: score,
+                correct: correctCount,
+                wrong: wrongCount,
+                playedAt: new Date().toISOString()
+            };
+            saveScoreToLeaderboard(entry);
+
+            // Populate Game Over Screen
+            document.getElementById("goPlayerName").innerText = playerName;
+            document.getElementById("goScore").innerText = `${score} คะแนน`;
+            document.getElementById("goCorrect").innerText = correctCount;
+            document.getElementById("goWrong").innerText = wrongCount;
+
+            // Encouragement message
+            const encEl = document.getElementById("goEncouragement");
+            if (score >= 8) encEl.innerText = "🌟 ยอดเยี่ยมมาก! คุณคือ Science Runner ตัวจริง!";
+            else if (score >= 5) encEl.innerText = "👍 ทำได้ดีมาก! ลองอีกครั้งเพื่อทำลายสถิติ";
+            else encEl.innerText = "💪 ไม่เป็นไร ฝึกฝนเพิ่มเติม แล้วกลับมาวิ่งใหม่กันนะ!";
+
+            // Rank Info
+            const list = getLeaderboard();
+            const rank = list.findIndex(e => e.playedAt === entry.playedAt) + 1;
+            document.getElementById("goRankInfo").innerText = rank > 0 ? `คุณติดอันดับที่ #${rank} ของตารางคะแนน` : "";
+
+            // Hide HUD, Show Game Over Screen
+            document.getElementById("gameHud").style.display = "none";
+            document.getElementById("gameOverScreen").style.display = "flex";
+        }
+
+        function returnToMainMenu() {
+            sounds.playClick();
+            document.getElementById("gameOverScreen").style.display = "none";
+            document.getElementById("startScreen").style.display = "flex";
+            renderLeaderboard();
+            gameState = "START_SCREEN";
+        }
+
+        function onWindowResize() {
+            if (camera && renderer) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            init3D();
+            setupControls();
+            renderLeaderboard();
+
+            // Sound Toggle Handler
+            const soundBtn = document.getElementById("soundButton");
+            soundBtn.addEventListener('click', () => {
+                const isMuted = sounds.toggleMute();
+                soundBtn.innerText = isMuted ? "🔇" : "🔊";
+            });
+
+            // Initial Mute Icon State
+            if (sounds.isMuted) soundBtn.innerText = "🔇";
+
+            // UI Button Listeners
+            document.getElementById("startBtn").addEventListener('click', startGame);
+            document.getElementById("restartBtn").addEventListener('click', startGame);
+            document.getElementById("mainMenuBtn").addEventListener('click', returnToMainMenu);
+
+            // Enter Key to start
+            document.getElementById("playerInput").addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') startGame();
+            });
+
+            // Start Animation Frame Loop
+            animate();
+        });
+    </script>
+</body>
+</html>
